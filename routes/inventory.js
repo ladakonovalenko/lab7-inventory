@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { parseId, toJson } = require('../items');
+const { removePhoto } = require('../photos');
 const { sendError, methodNotAllowed } = require('../errors');
 
 const router = express.Router();
@@ -65,6 +66,18 @@ async function updateItem(req, res) {
   res.json(toJson(req, row));
 }
 
+// DELETE /inventory/:id — видалити річ разом із файлом фото
+async function deleteItem(req, res) {
+  const id = parseId(req.params.id);
+  if (id === null) return sendError(res, 400, 'id має бути цілим додатним числом');
+
+  const row = await db.oneOrNone('DELETE FROM inventory WHERE id = $1 RETURNING photo', [id]);
+  if (!row) return sendError(res, 404, `Річ з id ${id} не знайдено`);
+
+  await removePhoto(req.app.get('photosDir'), row.photo);
+  res.sendStatus(204);
+}
+
 router.route('/')
   .get(listItems)
   .all(methodNotAllowed(['GET', 'HEAD']));
@@ -72,6 +85,7 @@ router.route('/')
 router.route('/:id')
   .get(getItem)
   .patch(updateItem)
-  .all(methodNotAllowed(['GET', 'HEAD', 'PATCH']));
+  .delete(deleteItem)
+  .all(methodNotAllowed(['GET', 'HEAD', 'PATCH', 'DELETE']));
 
 module.exports = router;
