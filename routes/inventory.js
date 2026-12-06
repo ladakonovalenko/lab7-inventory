@@ -1,3 +1,4 @@
+const path = require('path');
 const express = require('express');
 const db = require('../db');
 const { parseId, toJson } = require('../items');
@@ -78,6 +79,20 @@ async function deleteItem(req, res) {
   res.sendStatus(204);
 }
 
+// GET /inventory/:id/photo — саме зображення
+async function getPhoto(req, res) {
+  const id = parseId(req.params.id);
+  if (id === null) return sendError(res, 400, 'id має бути цілим додатним числом');
+
+  const row = await db.oneOrNone('SELECT photo FROM inventory WHERE id = $1', [id]);
+  if (!row) return sendError(res, 404, `Річ з id ${id} не знайдено`);
+  if (!row.photo) return sendError(res, 404, `У речі з id ${id} ще немає фото`);
+
+  // sendFile ставить Content-Type за розширенням (image/jpeg чи image/png)
+  // і не додає Content-Disposition: attachment, тому браузер показує зображення.
+  res.sendFile(path.join(req.app.get('photosDir'), row.photo));
+}
+
 router.route('/')
   .get(listItems)
   .all(methodNotAllowed(['GET', 'HEAD']));
@@ -87,5 +102,9 @@ router.route('/:id')
   .patch(updateItem)
   .delete(deleteItem)
   .all(methodNotAllowed(['GET', 'HEAD', 'PATCH', 'DELETE']));
+
+router.route('/:id/photo')
+  .get(getPhoto)
+  .all(methodNotAllowed(['GET', 'HEAD']));
 
 module.exports = router;
