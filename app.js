@@ -4,6 +4,7 @@ const express = require('express');
 const YAML = require('yaml');
 const swaggerUi = require('swagger-ui-express');
 const formsRouter = require('./routes/forms');
+const inventoryRouter = require('./routes/inventory');
 const { notFound, errorHandler } = require('./errors');
 
 function createApp(photosDir) {
@@ -19,6 +20,7 @@ function createApp(photosDir) {
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec));
 
   app.use('/', formsRouter);
+  app.use('/inventory', inventoryRouter);
 
   // В кінці: невідомий шлях і обробка помилок
   app.use(notFound);
