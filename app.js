@@ -3,6 +3,7 @@ const path = require('path');
 const express = require('express');
 const YAML = require('yaml');
 const swaggerUi = require('swagger-ui-express');
+const formsRouter = require('./routes/forms');
 const { notFound, errorHandler } = require('./errors');
 
 function createApp(photosDir) {
@@ -16,6 +17,8 @@ function createApp(photosDir) {
   // Документація: специфікація OpenAPI з файлу openapi.yaml
   const spec = YAML.parse(fs.readFileSync(path.join(__dirname, 'openapi.yaml'), 'utf8'));
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec));
+
+  app.use('/', formsRouter);
 
   // В кінці: невідомий шлях і обробка помилок
   app.use(notFound);
