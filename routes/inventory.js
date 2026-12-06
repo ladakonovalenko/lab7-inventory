@@ -2,7 +2,7 @@ const path = require('path');
 const express = require('express');
 const db = require('../db');
 const { parseId, toJson } = require('../items');
-const { removePhoto } = require('../photos');
+const { MAX_PHOTO_SIZE, detectImageType, savePhoto, removePhoto } = require('../photos');
 const { sendError, methodNotAllowed } = require('../errors');
 
 const router = express.Router();
@@ -93,6 +93,31 @@ async function getPhoto(req, res) {
   res.sendFile(path.join(req.app.get('photosDir'), row.photo));
 }
 
+// PUT /inventory/:id/photo — замінити фото (тіло — байти зображення)
+async function replacePhoto(req, res) {
+  const id = parseId(req.params.id);
+  if (id === null) return sendError(res, 400, 'id має бути цілим додатним числом');
+
+  const current = await db.oneOrNone('SELECT photo FROM inventory WHERE id = $1', [id]);
+  if (!current) return sendError(res, 404, `Річ з id ${id} не знайдено`);
+
+  // express.raw розбирає тіло лише для Content-Type image/*; інакше req.body === undefined
+  const ext = detectImageType(req.body);
+  if (!ext) return sendError(res, 400, 'Тіло запиту має бути зображенням JPEG або PNG');
+
+  const photosDir = req.app.get('photosDir');
+  const fileName = await savePhoto(photosDir, req.body, ext);
+  const row = await db.one('UPDATE inventory SET photo = $2 WHERE id = $1 RETURNING *', [id, fileName]);
+  await removePhoto(photosDir, current.photo);
+
+  if (current.photo) {
+    return res.json(toJson(req, row)); // 200: фото замінено
+  }
+  res.status(201).location(`/inventory/${id}/photo`).json(toJson(req, row)); // 201: фото створено
+}
+
+const rawImage = express.raw({ type: 'image/*', limit: MAX_PHOTO_SIZE });
+
 router.route('/')
   .get(listItems)
   .all(methodNotAllowed(['GET', 'HEAD']));
@@ -105,6 +130,7 @@ router.route('/:id')
 
 router.route('/:id/photo')
   .get(getPhoto)
-  .all(methodNotAllowed(['GET', 'HEAD']));
+  .put(rawImage, replacePhoto)
+  .all(methodNotAllowed(['GET', 'HEAD', 'PUT']));
 
 module.exports = router;
