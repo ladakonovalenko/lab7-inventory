@@ -5,6 +5,9 @@ const { sendError, methodNotAllowed } = require('../errors');
 
 const router = express.Router();
 
+// Поля, які клієнт може змінити через PATCH; id і фото формує лише сервер.
+const EDITABLE_FIELDS = ['name', 'description'];
+
 // GET /inventory — перелік усіх речей
 async function listItems(req, res) {
   const rows = await db.any('SELECT * FROM inventory ORDER BY id');
@@ -22,12 +25,53 @@ async function getItem(req, res) {
   res.json(toJson(req, row));
 }
 
+// PATCH /inventory/:id — змінити назву та/або опис (JSON)
+async function updateItem(req, res) {
+  const id = parseId(req.params.id);
+  if (id === null) return sendError(res, 400, 'id має бути цілим додатним числом');
+
+  const body = req.body;
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return sendError(res, 400, 'Тіло запиту має бути JSON-об\'єктом (Content-Type: application/json)');
+  }
+  const extra = Object.keys(body).filter((key) => !EDITABLE_FIELDS.includes(key));
+  if (extra.length > 0) {
+    return sendError(res, 400, `Ці поля не можна змінювати: ${extra.join(', ')}`);
+  }
+  if (body.name === undefined && body.description === undefined) {
+    return sendError(res, 400, 'Потрібно передати name та/або description');
+  }
+  if (body.name !== undefined && (typeof body.name !== 'string' || body.name.trim() === '')) {
+    return sendError(res, 400, 'name має бути непорожнім рядком');
+  }
+  if (body.description !== undefined && typeof body.description !== 'string') {
+    return sendError(res, 400, 'description має бути рядком');
+  }
+
+  const name = body.name !== undefined ? body.name.trim() : null;
+  const description = body.description !== undefined ? body.description : null;
+
+  // NULL у COALESCE означає «поле не змінюється».
+  const row = await db.oneOrNone(
+    `UPDATE inventory
+        SET name = COALESCE($2, name),
+            description = COALESCE($3, description)
+      WHERE id = $1
+      RETURNING *`,
+    [id, name, description],
+  );
+  if (!row) return sendError(res, 404, `Річ з id ${id} не знайдено`);
+
+  res.json(toJson(req, row));
+}
+
 router.route('/')
   .get(listItems)
   .all(methodNotAllowed(['GET', 'HEAD']));
 
 router.route('/:id')
   .get(getItem)
-  .all(methodNotAllowed(['GET', 'HEAD']));
+  .patch(updateItem)
+  .all(methodNotAllowed(['GET', 'HEAD', 'PATCH']));
 
 module.exports = router;
