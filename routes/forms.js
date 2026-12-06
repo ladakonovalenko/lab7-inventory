@@ -2,7 +2,7 @@ const path = require('path');
 const express = require('express');
 const multer = require('multer');
 const db = require('../db');
-const { toJson } = require('../items');
+const { parseId, toJson } = require('../items');
 const { MAX_PHOTO_SIZE, detectImageType, savePhoto, removePhoto } = require('../photos');
 const { sendError, methodNotAllowed } = require('../errors');
 
@@ -49,6 +49,19 @@ async function registerItem(req, res) {
   }
 }
 
+// GET /search?id=…&includePhoto=on — пошук речі з форми (рядок запиту)
+async function searchItem(req, res) {
+  const id = parseId(req.query.id);
+  if (id === null) return sendError(res, 400, 'id має бути цілим додатним числом');
+
+  const row = await db.oneOrNone('SELECT * FROM inventory WHERE id = $1', [id]);
+  if (!row) return sendError(res, 404, `Річ з id ${id} не знайдено`);
+
+  // Увімкнений прапорець браузер надсилає як includePhoto=on, вимкнений — не надсилає взагалі.
+  const includePhoto = req.query.includePhoto !== undefined;
+  res.json(toJson(req, row, includePhoto));
+}
+
 router.route('/RegisterForm.html')
   .get(sendForm('RegisterForm.html'))
   .all(methodNotAllowed(['GET', 'HEAD']));
@@ -60,5 +73,9 @@ router.route('/SearchForm.html')
 router.route('/register')
   .post(upload.single('photo'), registerItem)
   .all(methodNotAllowed(['POST']));
+
+router.route('/search')
+  .get(searchItem)
+  .all(methodNotAllowed(['GET', 'HEAD']));
 
 module.exports = router;
