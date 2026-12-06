@@ -21,6 +21,7 @@ docker compose up --build
 | Форма пошуку | http://localhost:8080/SearchForm.html |
 | Перелік речей (JSON) | http://localhost:8080/inventory |
 | Документація Swagger UI | http://localhost:8080/docs |
+| Відлагоджувач Node.js | порт 9229, відкрити `chrome://inspect` у Chrome |
 
 Порт 8080 — значення `SERVER_PORT` з `.env`.
 

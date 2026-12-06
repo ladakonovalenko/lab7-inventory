@@ -4,7 +4,10 @@ services:
     env_file: ./.env
     ports:
       - ${SERVER_PORT}:${SERVER_PORT}
+      - 9229:9229
     volumes:
+      - ./:/usr/src/app
+      - /usr/src/app/node_modules
       - photos:${PHOTOS_DIR}
     depends_on:
       db:
