@@ -20,6 +20,7 @@ docker compose up --build
 | Форма реєстрації | http://localhost:8080/RegisterForm.html |
 | Форма пошуку | http://localhost:8080/SearchForm.html |
 | Перелік речей (JSON) | http://localhost:8080/inventory |
+| Документація Swagger UI | http://localhost:8080/docs |
 
 Порт 8080 — значення `SERVER_PORT` з `.env`.
 

@@ -1,0 +1,286 @@
+openapi: 3.1.0
+info:
+  title: Inventory API
+  version: 1.0.0
+  description: |
+    Сервіс інвентаризації: облік речей з назвою, описом і фото.
+    Усі помилки мають однакову форму `{ "error": "текст" }`.
+
+    **405 Method Not Allowed.** Якщо до існуючого шляху звернутися методом, якого
+    немає в цій документації, сервер відповідає 405 із заголовком `Allow`
+    (тіло — той самий об'єкт помилки):
+
+    | Шлях | Allow |
+    |---|---|
+    | /RegisterForm.html, /SearchForm.html, /search, /inventory | GET, HEAD |
+    | /register | POST |
+    | /inventory/{id} | GET, HEAD, PATCH, DELETE |
+    | /inventory/{id}/photo | GET, HEAD, PUT |
+servers:
+  - url: /
+tags:
+  - name: Forms
+    description: HTML-форми та їхні обробники
+  - name: Inventory
+    description: Речі в обліку (JSON)
+  - name: Photo
+    description: Фото речі — підресурс
+
+paths:
+  /RegisterForm.html:
+    get:
+      summary: Форма реєстрації речі
+      tags: [Forms]
+      responses:
+        '200':
+          description: HTML-сторінка форми
+          content:
+            text/html:
+              schema: { type: string }
+  /SearchForm.html:
+    get:
+      summary: Форма пошуку речі
+      tags: [Forms]
+      responses:
+        '200':
+          description: HTML-сторінка форми
+          content:
+            text/html:
+              schema: { type: string }
+
+  /register:
+    post:
+      summary: Зареєструвати нову річ (з форми реєстрації)
+      tags: [Forms]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [inventory_name]
+              properties:
+                inventory_name:
+                  type: string
+                  description: Назва речі, непорожня
+                description:
+                  type: string
+                  description: Опис; якщо не передано — порожній рядок
+                photo:
+                  type: string
+                  format: binary
+                  description: Фото JPEG або PNG, до 5 МБ; необов'язкове
+      responses:
+        '201':
+          description: Річ створено
+          headers:
+            Location:
+              description: Адреса створеної речі, /inventory/{id}
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+
+  /search:
+    get:
+      summary: Знайти річ за id (з форми пошуку)
+      tags: [Forms]
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: Ідентифікатор речі
+          schema: { type: integer, minimum: 1 }
+        - name: includePhoto
+          in: query
+          required: false
+          description: Якщо параметр присутній (форма надсилає includePhoto=on), у відповідь додається photo_url
+          schema: { type: string, example: 'on' }
+      responses:
+        '200':
+          description: Знайдена річ; photo_url — лише якщо передано includePhoto
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemNoPhoto' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /inventory:
+    get:
+      summary: Перелік усіх речей
+      tags: [Inventory]
+      responses:
+        '200':
+          description: Масив речей (може бути порожнім)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Item' }
+
+  /inventory/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Інформація про одну річ
+      tags: [Inventory]
+      responses:
+        '200':
+          description: Річ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      summary: Змінити назву та/або опис речі
+      tags: [Inventory]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemPatch' }
+      responses:
+        '200':
+          description: Змінена річ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      summary: Видалити річ з обліку (разом із фото)
+      tags: [Inventory]
+      responses:
+        '204':
+          description: Річ видалено, тіла немає
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /inventory/{id}/photo:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Фото речі як зображення
+      tags: [Photo]
+      responses:
+        '200':
+          description: Зображення
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Речі немає або в неї ще немає фото
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      summary: Замінити (або вперше додати) фото речі
+      tags: [Photo]
+      requestBody:
+        required: true
+        description: Байти зображення JPEG або PNG, до 5 МБ
+        content:
+          image/jpeg:
+            schema: { type: string, format: binary }
+          image/png:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Фото замінено; у тілі — річ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        '201':
+          description: Фото додано вперше; у тілі — річ
+          headers:
+            Location:
+              description: Адреса фото, /inventory/{id}/photo
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Ідентифікатор речі
+      schema: { type: integer, minimum: 1 }
+
+  schemas:
+    Item:
+      type: object
+      required: [id, name, description, photo_url]
+      properties:
+        id: { type: integer, example: 1, readOnly: true }
+        name: { type: string, example: Ноутбук Lenovo }
+        description: { type: string, example: Аудиторія 208 }
+        photo_url:
+          type: [string, 'null']
+          readOnly: true
+          description: Посилання на фото або null, якщо фото немає
+          example: http://localhost:8080/inventory/1/photo
+    ItemNoPhoto:
+      type: object
+      required: [id, name, description]
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: Ноутбук Lenovo }
+        description: { type: string, example: Аудиторія 208 }
+        photo_url:
+          type: [string, 'null']
+          description: Лише якщо передано includePhoto
+    ItemPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, example: Ноутбук Dell }
+        description: { type: string, example: Аудиторія 210 }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, example: Річ з id 5 не знайдено }
+
+  responses:
+    BadRequest:
+      description: Некоректний запит (id, тіло, поля або файл)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Речі з таким id немає
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooLarge:
+      description: Файл більший за 5 МБ
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
